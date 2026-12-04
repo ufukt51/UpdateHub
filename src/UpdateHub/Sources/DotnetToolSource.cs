@@ -13,6 +13,12 @@ public sealed class DotnetToolSource(ProcessRunner runner, HttpClient http) : Pa
     public override string DisplayName => "dotnet tools";
     protected override string ExecutableName => "dotnet";
 
+    // `dotnet tool` yalnız SDK ile çalışır; yalnız runtime kuruluysa kaynak yok sayılır.
+    public override async Task<bool> IsAvailableAsync(CancellationToken ct) =>
+        await base.IsAvailableAsync(ct)
+        && (await RunAsync(ct, "--list-sdks")) is { ExitCode: 0 } r
+        && !string.IsNullOrWhiteSpace(r.StdOut);
+
     public override async Task<ScanResult> GetOutdatedAsync(CancellationToken ct)
     {
         var r = Ensure(await RunAsync(ct, "tool", "list", "-g"));

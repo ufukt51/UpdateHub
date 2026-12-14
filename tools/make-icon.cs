@@ -62,28 +62,15 @@ static byte[] Render(int size)
         dc.PushTransform(new ScaleTransform(size / 256.0, size / 256.0));
 
         var background = new LinearGradientBrush(
-            Color.FromRgb(0x1E, 0x90, 0xE8), Color.FromRgb(0x5B, 0x3F, 0xD1), new Point(0, 0), new Point(1, 1));
+            Color.FromRgb(0xD9, 0xF9, 0x4E), Color.FromRgb(0x9B, 0xDB, 0x1E), new Point(0, 0), new Point(1, 1));
         dc.DrawRoundedRectangle(background, null, new Rect(8, 8, 240, 240), 56, 56);
 
-        var white = Brushes.White;
-        // Tüm boyutlar aynı tasarım (pencere içi ve dışı aynı görünsün); küçüklerde çizgi kalınlaşır.
-        var stroke = new Pen(white, size <= 24 ? 26 : 22) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
-
-        // Yenileme halkası: tepede boşluk bırakan 280°'lik yay.
-        var ring = new PathGeometry([new PathFigure(new Point(174.3, 72.8),
-            [new ArcSegment(new Point(81.7, 72.8), new Size(72, 72), 0, true, SweepDirection.Clockwise, true)], false)]);
-        dc.DrawGeometry(null, stroke, ring);
-
-        // Halkanın ucundaki ok başı (saat yönünde teğet).
-        var head = new PathGeometry([new PathFigure(new Point(108, 50),
-            [new LineSegment(new Point(62, 51), true), new LineSegment(new Point(97, 96), true)], true)]);
-        dc.DrawGeometry(white, new Pen(white, 6) { LineJoin = PenLineJoin.Round }, head);
-
-        // Ortadaki yukarı ok.
-        var (top, bottom, wing) = (98.0, 168.0, 30.0);
-        dc.DrawLine(stroke, new Point(128, bottom), new Point(128, top));
-        dc.DrawGeometry(null, stroke, new PathGeometry([new PathFigure(new Point(128 - wing, top + wing),
-            [new LineSegment(new Point(128, top), true), new LineSegment(new Point(128 + wing, top + wing), true)], false)]));
+        // Çift yukarı ok. Tüm boyutlar aynı tasarım; küçüklerde çizgi kalınlaşır.
+        var ink = new SolidColorBrush(Color.FromRgb(0x17, 0x21, 0x0A));
+        var stroke = new Pen(ink, size <= 24 ? 38 : 34) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
+        foreach (var y in new[] { 128.0, 194.0 })
+            dc.DrawGeometry(null, stroke, new PathGeometry([new PathFigure(new Point(62, y),
+                [new LineSegment(new Point(128, y - 62), true), new LineSegment(new Point(194, y), true)], false)]));
 
         dc.Pop();
     }

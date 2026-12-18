@@ -31,7 +31,7 @@ public sealed class WingetSource(ProcessRunner runner) : PackageSourceBase(runne
         if (pwsh is not null && IsModuleInstalled())
         {
             var r = Ensure(await Runner.RunAsync(pwsh, ["-NoProfile", "-NonInteractive", "-Command", ModuleQuery], null, ct));
-            return FromParsed(WingetJsonParser.Parse(r.StdOut));
+            return FromParsed(await OnlyNodeLtsAsync(WingetJsonParser.Parse(r.StdOut), ct));
         }
 
         var result = await RunAsync(ct, "upgrade", "--include-unknown", "--accept-source-agreements", "--disable-interactivity");
@@ -39,7 +39,30 @@ public sealed class WingetSource(ProcessRunner runner) : PackageSourceBase(runne
         // Güncelleme yoksa tablo da yoktur; o durumda çıkış kodu bilgilendirme amaçlı olabilir.
         if (parsed.Count == 0 && result.ExitCode != 0 && !string.IsNullOrWhiteSpace(result.StdErr))
             Ensure(result);
-        return FromParsed(parsed, ModuleMissingWarning);
+        return FromParsed(await OnlyNodeLtsAsync(parsed, ct), ModuleMissingWarning);
+    }
+
+    /// <summary>
+    /// OpenJS.NodeJS için winget en yeni (Current) sürümü önerir. Yalnızca winget'te bulunan en yeni LTS sürümü
+    /// önerilir; kurulu sürümden yeni LTS yoksa paket listelenmez. LTS bilgisi alınamazsa güncelleme gizlenir.
+    /// </summary>
+    private async Task<IReadOnlyList<ParsedPackage>> OnlyNodeLtsAsync(IReadOnlyList<ParsedPackage> parsed, CancellationToken ct)
+    {
+        if (!parsed.Any(p => p.HasUpdate && NodeLtsParser.IsNodeJs(p.Id)))
+            return parsed;
+
+        string? lts = null;
+        var index = await Web.GetStringAsync(NodeLtsParser.IndexUrl, ct);
+        if (index is not null)
+        {
+            var versions = await RunAsync(ct, "show", "--id", NodeLtsParser.PackageId, "--exact", "--versions",
+                "--accept-source-agreements", "--disable-interactivity");
+            lts = NodeLtsParser.LatestLts(NodeLtsParser.WingetVersions(versions.StdOut), NodeLtsParser.LtsVersions(index));
+        }
+
+        return [.. parsed.Select(p => !p.HasUpdate || !NodeLtsParser.IsNodeJs(p.Id)
+            ? p
+            : p with { Available = lts is not null && VersionInfo.Compare(p.Current, lts) < 0 ? lts : null })];
     }
 
     // Kurulu sürümü "Unknown" olan paketler (ör. wkhtmltox) --include-unknown olmadan güncellenmez
@@ -48,6 +71,8 @@ public sealed class WingetSource(ProcessRunner runner) : PackageSourceBase(runne
     [
         "upgrade", "--id", p.Id, "--exact", "--silent", "--include-unknown",
         "--accept-source-agreements", "--accept-package-agreements", "--disable-interactivity",
+        // Node.js: winget'in önerdiği Current değil, listelenen LTS sürümü kurulur.
+        .. NodeLtsParser.IsNodeJs(p.Id) ? (string[])["--version", p.Available] : [],
     ];
 
     public override async Task<PackageSize?> GetSizeAsync(PackageUpdate p, CancellationToken ct)

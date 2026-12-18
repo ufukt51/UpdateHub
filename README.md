@@ -122,6 +122,16 @@ Bir paket başarıyla güncellenince `config.json`'daki `postUpdate` komutları 
 
 Kendi listenizi yazarsanız varsayılanın yerine geçer; `"postUpdate": []` hiçbir komut çalıştırmaz. Argümandaki boşluklar için çift tırnak kullanın.
 
+### OmniRoute
+
+npm ile global kurulu `omniroute` güncellenirken sunucu açıksa Windows dosyaları kilitler (EBUSY). UpdateHub bu yüzden:
+
+1. Güncellemeden önce 20128 portunda dinleyen var mı bakar. `omniroute stop` çalışmıyorken de 0 döndürdüğü için çıkış koduna bakılmaz.
+2. Açıksa `omniroute stop` çalıştırır ve port boşalana kadar (en çok 10 sn) bekler. Kapanmazsa omniroute güncellenmez, paket "OmniRoute durdurulamadı" ile başarısız görünür.
+3. Güncelleme başarısız olsa, iptal edilse ya da geri alınsa bile, önceden açıksa `omniroute serve --daemon --no-open --no-tray` ile yeniden başlatır. Önceden kapalıysa başlatmaz.
+
+Sunucu arka planda, çıktı borusu açılmadan başlatılır; UpdateHub beklemez. Port 20128 sabittir ve `postUpdate` ayarından bağımsızdır. `omniroute` PATH'te olmalıdır.
+
 ## Yönetici yetkisi
 
 Uygulama normal kullanıcı olarak çalışır. Chocolatey gibi yönetici gerektiren paketler seçildiğinde:

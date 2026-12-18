@@ -22,6 +22,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly ConfigStore _config;
     private readonly HistoryLog _history;
     private readonly AutoStart _autoStart;
+    private readonly OmniRouteGuard _omniRoute;
     private readonly ElevationBroker _broker = new();
     private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
     private readonly Dictionary<SourceKind, IReadOnlyList<string>> _installed = [];
@@ -41,9 +42,10 @@ public sealed partial class MainViewModel : ObservableObject
     private CancellationTokenSource? _sizeCts;
 
     public MainViewModel(IEnumerable<IPackageSource> sources, ProcessRunner runner, ConfigStore? config = null, HistoryLog? history = null,
-        AutoStart? autoStart = null)
+        AutoStart? autoStart = null, OmniRouteGuard? omniRoute = null)
     {
         _runner = runner;
+        _omniRoute = omniRoute ?? new OmniRouteGuard(runner);
         _autoStart = autoStart ?? new AutoStart();
         if (_autoStart.Command is { } registered && !_autoStart.PointsTo(Environment.ProcessPath ?? ""))
             Log($"Windows açılışında başka bir exe başlatılıyor: {registered}. Bu exe'yi kaydetmek için kutuyu kapatıp yeniden açın.");
@@ -362,6 +364,8 @@ public sealed partial class MainViewModel : ObservableObject
         _cts = new CancellationTokenSource();
         var ct = _cts.Token;
         var ok = 0;
+        var omniWasRunning = false;
+        var omniStopFailed = false;
 
         try
         {
@@ -376,6 +380,29 @@ public sealed partial class MainViewModel : ObservableObject
             if (adminJobs.Count > 0)
                 ok += await RunElevatedAsync(adminJobs, ct);
 
+            // omniroute açıksa dosyaları kilitler; güncellemeden önce kapatılır, bitince finally'de geri açılır.
+            if (selected.Any(OmniRouteGuard.Applies) && _omniRoute.IsRunning())
+            {
+                omniWasRunning = true;
+                StatusMessage = "OmniRoute durduruluyor…";
+                Log("> omniroute stop");
+                try
+                {
+                    omniStopFailed = !await _omniRoute.StopAsync(l => _dispatcher.BeginInvoke(() => Log(l)), ct);
+                }
+                catch (OperationCanceledException)
+                {
+                    omniStopFailed = true;
+                }
+                catch (Exception ex)
+                {
+                    Log($"< omniroute stop hatası: {ex.Message}");
+                    omniStopFailed = true;
+                }
+                if (omniStopFailed && !ct.IsCancellationRequested)
+                    Log($"< OmniRoute kapanmadı (port {OmniRouteGuard.Port} hâlâ açık); omniroute güncellenmeyecek.");
+            }
+
             var retryJobs = new List<(UpdateCommand Command, List<PackageUpdate> Packages)>();
 
             // Paket yöneticileri kilit kullandığından işler sırayla çalışır.
@@ -384,6 +411,12 @@ public sealed partial class MainViewModel : ObservableObject
                 if (ct.IsCancellationRequested)
                 {
                     SetStatus(pkgs, UpdateStatus.Cancelled, "İptal edildi");
+                    continue;
+                }
+
+                if (omniStopFailed && pkgs.Any(OmniRouteGuard.Applies))
+                {
+                    SetStatus(pkgs, UpdateStatus.Failed, "OmniRoute durdurulamadı");
                     continue;
                 }
 
@@ -436,6 +469,8 @@ public sealed partial class MainViewModel : ObservableObject
         }
         finally
         {
+            if (omniWasRunning)
+                RestartOmniRoute();
             FlushHistory();
             EndJob();
             _batch = [];
@@ -785,6 +820,22 @@ public sealed partial class MainViewModel : ObservableObject
                     p.StatusText = $"{p.StatusText}, sonrası hatalı ({file})";
                 }
             }
+        }
+    }
+
+    /// <summary>Güncelleme başarısız veya iptal olsa da çalışırken durdurulan OmniRoute'u geri açar; zaten açıksa dokunmaz.</summary>
+    private void RestartOmniRoute()
+    {
+        try
+        {
+            if (_omniRoute.IsRunning())
+                return;
+            Log("> omniroute serve --daemon --no-open --no-tray");
+            _omniRoute.Start();
+        }
+        catch (Exception ex)
+        {
+            Log($"< OmniRoute başlatılamadı: {ex.Message}");
         }
     }
 

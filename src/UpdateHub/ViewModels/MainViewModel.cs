@@ -563,7 +563,9 @@ public sealed partial class MainViewModel : ObservableObject
             return 0;
 
         var after = before is null ? null : await CheckConflictsAsync(s, ct);
-        var conflicts = (after is null ? warnings : after.Except(before!).Concat(warnings)).Distinct().ToList();
+        var checker = (IConflictCheckSource)s.Source;
+        var known = (before ?? []).Select(checker.ProblemKey).ToHashSet();
+        var conflicts = (after ?? []).Where(p => !known.Contains(checker.ProblemKey(p))).Concat(warnings).Distinct().ToList();
         if (conflicts.Count == 0)
             return 0;
         foreach (var c in conflicts)
@@ -575,7 +577,7 @@ public sealed partial class MainViewModel : ObservableObject
             return 0;
         }
 
-        var cmd = ((IConflictCheckSource)s.Source).RollbackCommand(updated);
+        var cmd = checker.RollbackCommand(updated);
         StatusMessage = $"Geri alınıyor: {string.Join(", ", cmd.PackageIds)}";
         Log($"> {cmd.DisplayText}");
         try

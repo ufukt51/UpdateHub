@@ -18,6 +18,11 @@ public static partial class NpmCheckParser
             : [];
     }
 
+    /// <summary>Sorunun sürümsüz anahtarı: tür + ad + yol, <c>missing</c> için tür + ad + isteyen. Tanınmayan satır olduğu gibi döner.</summary>
+    // shortcut: satır, uyumsuzluğa yol açan paketi söylemez; aynı yoldaki ek uyumsuzluk yeni sayılmaz, npm bunu yazarsa anahtara eklenmeli.
+    public static string ProblemKey(string problem) =>
+        MissingProblem().Replace(InstalledProblem().Replace(problem, "$1$2"), "$1$2");
+
     /// <summary>
     /// <c>npm install</c>'ın EBADENGINE uyarıları. Sürüm aralığını npm değerlendirir;
     /// <c>npm ls</c> bu sorunu göstermez.
@@ -27,6 +32,12 @@ public static partial class NpmCheckParser
             .Select(m => $"{m.Groups["pkg"].Value}: gereken {Clean(m.Groups["req"].Value)}; kurulu {Clean(m.Groups["cur"].Value)}")];
 
     private static string Clean(string value) => Whitespace().Replace(value, " ").Replace("'", "").Trim();
+
+    [GeneratedRegex(@"^((?:invalid|extraneous): @?[^@\s]+)@\S*( .+)$")]
+    private static partial Regex InstalledProblem();
+
+    [GeneratedRegex(@"^(missing: @?[^@\s]+)@.*(, required by @?[^@\s]+)@\S*$")]
+    private static partial Regex MissingProblem();
 
     [GeneratedRegex("npm warn EBADENGINE")]
     private static partial Regex EnginePrefix();

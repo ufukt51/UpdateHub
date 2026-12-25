@@ -33,6 +33,8 @@ public sealed class NpmSource(ProcessRunner runner) : PackageSourceBase(runner),
         return problems;
     }
 
+    public string ProblemKey(string problem) => NpmCheckParser.ProblemKey(problem);
+
     public UpdateCommand RollbackCommand(IReadOnlyList<PackageUpdate> packages) => Command(packages.Select(p => p.Id),
         ["install", "-g", .. packages.Select(p => $"{p.Id}@{p.Current}")]);
 

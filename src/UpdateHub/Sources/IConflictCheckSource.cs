@@ -11,6 +11,9 @@ public interface IConflictCheckSource
     /// <summary>Kurulu paketler arasındaki uyumsuzluklar. Sorun yoksa boş.</summary>
     Task<IReadOnlyList<string>> CheckAsync(CancellationToken ct);
 
+    /// <summary>Sorunun kurulu sürüm içermeyen anahtarı; yalnızca önce/sonra karşılaştırması içindir.</summary>
+    string ProblemKey(string problem);
+
     /// <summary>Paketleri güncelleme öncesi sürümlerine döndüren tek komut.</summary>
     UpdateCommand RollbackCommand(IReadOnlyList<PackageUpdate> packages);
 
